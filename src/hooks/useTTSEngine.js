@@ -2,9 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { connectAudioElement, setAudioPlaying } from "@/lib/audioBus";
+import { detectDeviceCapabilities } from "@/lib/deviceCapabilities";
+import { EDGE_VOICES } from "@/data/voices";
 
 export function useTTSEngine() {
-  const [engine, setEngine] = useState("local"); // "local" | "cloud"
+  const [engine, setEngineState] = useState("local"); // "local" | "cloud"
+  const [canUseLocal, setCanUseLocal] = useState(true);
+  const [localRestrictionReason, setLocalRestrictionReason] = useState("");
   const [backendLabel, setBackendLabel] = useState("Local Neural");
   const [modelStatus, setModelStatus] = useState("idle");
   const [loadProgress, setLoadProgress] = useState(0);
@@ -16,6 +20,7 @@ export function useTTSEngine() {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [audioUrl, setAudioUrl] = useState(null);
+  const [audioBlob, setAudioBlob] = useState(null);
   const [audioExt, setAudioExt] = useState("wav");
   const [lastVoiceName, setLastVoiceName] = useState("sona");
   const [error, setError] = useState("");
@@ -25,6 +30,33 @@ export function useTTSEngine() {
   const audioRef = useRef(null);
   const objectUrlRef = useRef(null);
   const requestIdRef = useRef(0);
+
+  useEffect(() => {
+    const caps = detectDeviceCapabilities();
+    if (!caps.canUseLocalKokoro) {
+      setCanUseLocal(false);
+      setLocalRestrictionReason(caps.reason);
+      setEngineState("cloud");
+      setBackendLabel("Instant Cloud");
+    }
+  }, []);
+
+  const setEngine = useCallback(
+    (nextEngine) => {
+      if (nextEngine === "local" && !canUseLocal) {
+        setEngineState("cloud");
+        setBackendLabel("Instant Cloud");
+        return;
+      }
+      setEngineState(nextEngine);
+      if (nextEngine === "cloud") {
+        setBackendLabel("Instant Cloud");
+      } else if (modelStatus !== "ready") {
+        setBackendLabel("Local Neural");
+      }
+    },
+    [canUseLocal, modelStatus]
+  );
 
   useEffect(() => {
     const audio = new Audio();
@@ -158,6 +190,7 @@ export function useTTSEngine() {
     const url = URL.createObjectURL(blob);
     objectUrlRef.current = url;
     setAudioUrl(url);
+    setAudioBlob(blob);
     setAudioExt(ext);
     setLastVoiceName(voiceLabel || "sona");
     setCurrentTime(0);
@@ -177,7 +210,10 @@ export function useTTSEngine() {
         return false;
       }
 
-      const targetEngine = engineOverride || engine;
+      const requestedEngine = engineOverride || engine;
+      const targetEngine =
+        requestedEngine === "local" && !canUseLocal ? "cloud" : requestedEngine;
+
       setError("");
       setIsGenerating(true);
       setSynthProgress(0);
@@ -186,12 +222,15 @@ export function useTTSEngine() {
       try {
         if (targetEngine === "cloud") {
           setBackendLabel("Instant Cloud");
+          const safeCloudVoice =
+            voice && voice.includes("-") ? voice : EDGE_VOICES[0].id;
+
           const res = await fetch("/api/tts/edge", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               text: cleanText,
-              voice,
+              voice: safeCloudVoice,
               speed,
             }),
           });
@@ -199,12 +238,15 @@ export function useTTSEngine() {
           if (!res.ok) {
             const data = await res.json().catch(() => ({}));
             throw new Error(
-              data.error || "Instant Cloud request failed. Try Local Neural."
+              data.error ||
+                (canUseLocal
+                  ? "Instant Cloud request failed. Try Local Neural."
+                  : "Instant Cloud request failed. Please try again.")
             );
           }
 
           const blob = await res.blob();
-          await loadAndPlayBlob(blob, "mp3", voiceLabel || voice);
+          await loadAndPlayBlob(blob, "mp3", voiceLabel || safeCloudVoice);
           return true;
         }
 
@@ -235,7 +277,7 @@ export function useTTSEngine() {
         setSynthLabel("");
       }
     },
-    [engine, ensureWorker, loadAndPlayBlob]
+    [canUseLocal, engine, ensureWorker, loadAndPlayBlob]
   );
 
   const togglePlay = useCallback(async () => {
@@ -266,22 +308,11 @@ export function useTTSEngine() {
     setIsPlaying(false);
   }, []);
 
-  const downloadAudio = useCallback(() => {
-    if (!audioUrl) return;
-    const safeName = String(lastVoiceName || "sona")
-      .toLowerCase()
-      .replace(/[^a-z0-9-_]+/g, "-");
-    const link = document.createElement("a");
-    link.href = audioUrl;
-    link.download = `sona-${safeName}-${Date.now()}.${audioExt}`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  }, [audioUrl, audioExt, lastVoiceName]);
-
   return {
     engine,
     setEngine,
+    canUseLocal,
+    localRestrictionReason,
     backendLabel,
     modelStatus,
     loadProgress,
@@ -293,13 +324,14 @@ export function useTTSEngine() {
     currentTime,
     duration,
     audioUrl,
+    audioBlob,
     audioExt,
+    lastVoiceName,
     error,
     setError,
     synthesize,
     togglePlay,
     seek,
     stop,
-    downloadAudio,
   };
 }

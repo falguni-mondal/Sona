@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
@@ -10,7 +10,7 @@ import { useSmoothScroll } from "@/components/SmoothScrollProvider";
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
-const FEATURED_VOICES = [
+const DESKTOP_FEATURED_VOICES = [
   KOKORO_VOICES[0],
   KOKORO_VOICES[4],
   KOKORO_VOICES[6],
@@ -18,6 +18,8 @@ const FEATURED_VOICES = [
   EDGE_VOICES[4],
   EDGE_VOICES[5],
 ];
+
+const MOBILE_FEATURED_VOICES = EDGE_VOICES.slice(0, 6);
 
 export default function VoiceShowcaseSection({
   tts,
@@ -28,6 +30,11 @@ export default function VoiceShowcaseSection({
   const sectionRef = useRef(null);
   const { scrollTo } = useSmoothScroll();
   const [auditioningId, setAuditioningId] = useState(null);
+
+  const featuredVoices = useMemo(
+    () => (tts.canUseLocal ? DESKTOP_FEATURED_VOICES : MOBILE_FEATURED_VOICES),
+    [tts.canUseLocal]
+  );
 
   useGSAP(
     () => {
@@ -107,13 +114,16 @@ export default function VoiceShowcaseSection({
             Curated voice models
           </h2>
           <p className="voices-head-stagger mt-2 max-w-xl text-base text-titanium">
-            Audition expressive local and cloud voices directly on this page,
-            then load any voice into the studio.
+            {tts.canUseLocal
+              ? "Audition expressive local and cloud voices directly on this page, then load any voice into the studio."
+              : "Audition expressive cloud neural voices directly on this page, then load any voice into the studio."}
           </p>
         </div>
 
         <p className="voices-head-stagger text-sm text-titanium">
-          Local neural voices download once and cache offline.
+          {tts.canUseLocal
+            ? "Local neural voices download once and cache offline."
+            : "Instant cloud voices stream on mobile with zero model download."}
         </p>
       </div>
 
@@ -121,15 +131,12 @@ export default function VoiceShowcaseSection({
         className="voices-list studio-divide mt-10 divide-y border-y sm:mt-12"
         style={{ borderColor: "var(--border-hairline)" }}
       >
-        {FEATURED_VOICES.map((voice) => {
+        {featuredVoices.map((voice) => {
           const isLoadingThis = tts.isGenerating && auditioningId === voice.id;
           const isPlayingThis = tts.isPlaying && auditioningId === voice.id;
 
           return (
-            <div
-              key={voice.id}
-              className="voice-row py-5 sm:py-6"
-            >
+            <div key={voice.id} className="voice-row py-5 sm:py-6">
               {/* Mobile & Tablet (< md): compact 2-row thumb-friendly layout */}
               <div className="flex flex-col gap-3.5 md:hidden">
                 <div className="flex items-start justify-between gap-4">
@@ -156,17 +163,26 @@ export default function VoiceShowcaseSection({
                   >
                     {isLoadingThis ? (
                       <>
-                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        <Loader2
+                          className="h-4 w-4 animate-spin"
+                          aria-hidden="true"
+                        />
                         Wait
                       </>
                     ) : isPlayingThis ? (
                       <>
-                        <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                        <Square
+                          className="h-3.5 w-3.5 fill-current"
+                          aria-hidden="true"
+                        />
                         Stop
                       </>
                     ) : (
                       <>
-                        <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                        <Play
+                          className="h-3.5 w-3.5 fill-current"
+                          aria-hidden="true"
+                        />
                         Audition
                       </>
                     )}
@@ -177,7 +193,7 @@ export default function VoiceShowcaseSection({
                   <p className="min-w-0 text-sm text-titanium">
                     <span className="text-ivory/90">{voice.tone}</span>
                     {" · "}
-                    {voice.engine === "local" ? "WAV" : "MP3"}
+                    {voice.engine === "local" ? "Local" : "Cloud"}
                   </p>
 
                   <button
@@ -206,8 +222,8 @@ export default function VoiceShowcaseSection({
                   <p className="text-base text-ivory/90">{voice.tone}</p>
                   <p className="mt-1 text-sm text-titanium">
                     {voice.engine === "local"
-                      ? "Local neural (WAV)"
-                      : "Instant cloud (MP3)"}
+                      ? "Local neural (MP3 / WAV / OGG / M4A)"
+                      : "Instant cloud (MP3 / WAV / OGG / M4A)"}
                   </p>
                 </div>
 
@@ -234,17 +250,26 @@ export default function VoiceShowcaseSection({
                   >
                     {isLoadingThis ? (
                       <>
-                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        <Loader2
+                          className="h-4 w-4 animate-spin"
+                          aria-hidden="true"
+                        />
                         Generating
                       </>
                     ) : isPlayingThis ? (
                       <>
-                        <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                        <Square
+                          className="h-3.5 w-3.5 fill-current"
+                          aria-hidden="true"
+                        />
                         Stop
                       </>
                     ) : (
                       <>
-                        <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                        <Play
+                          className="h-3.5 w-3.5 fill-current"
+                          aria-hidden="true"
+                        />
                         Audition
                       </>
                     )}
