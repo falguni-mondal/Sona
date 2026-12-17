@@ -113,7 +113,7 @@ src/
 No environment variables or API keys are required.
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/falguni-mondal/Sona
 cd sona-tts
 npm install --ignore-scripts
 npm run dev
